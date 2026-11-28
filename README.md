@@ -1,123 +1,180 @@
-# QR-Code Based Smart Attendance System
+# Attendly — QR-Based Smart Attendance System
 
-A MERN-stack web application for classroom attendance using short-lived rotating QR tokens.
+Attendly is a full-stack classroom attendance platform built around short-lived rotating QR tokens and real-time roster updates. It includes a Node.js/Express + MongoDB + Socket.IO backend, a vanilla HTML/CSS/JS web dashboard served directly by the backend, and an Expo (React Native) mobile application for teachers and students.
 
-## Core idea
+- **Live Deployment:** https://attendly-app-gg6q.onrender.com/
+
+## How It Works
 
 ```text
-Teacher starts class
-       ↓
-Server creates short-lived random token
-       ↓
-QR displayed on teacher screen
-       ↓
-QR rotates every ~8 seconds
-       ↓
-Student scans current QR
-       ↓
-Backend validates
-       ↓
-Attendance recorded
-       ↓
-Teacher dashboard updates live
+Teacher starts a course session
+        │
+        ▼
+Server generates a 24-byte random token (default TTL: 8s)
+        │
+        ▼
+QR payload { sessionId, token } is pushed via Socket.IO
+        │
+        ▼
+Student scans current QR code (Web jsQR / Mobile expo-camera)
+        │
+        ▼
+Backend validates active session, token match, expiry & uniqueness
+        │
+        ▼
+Attendance recorded in MongoDB & broadcast live to teacher roster
 ```
 
-## Technology Stack
+## Key Features
 
-| Layer | Technology |
+### Teacher Console (Web & Mobile)
+- **Course Management:** Create courses with course code, section, room, and schedule (`POST /api/courses`). Existing students are automatically enrolled.
+- **Rotating QR Sessions:** Start and stop attendance sessions (`POST /api/sessions/start`, `POST /api/sessions/:id/stop`). Tokens rotate every `QR_TTL_SECONDS` (default `8` seconds) and sessions auto-close after `SESSION_AUTO_END_MINUTES` (default `15` minutes).
+- **Live Roster Updates:** Joins `session:<sessionId>` via Socket.IO to receive `session:token` rotations and `attendance:marked` check-ins in real time.
+- **Student Directory & History:** View all registered students with overall attendance percentages and inspect per-student, per-course history (`GET /api/auth/students`, `GET /api/attendance/student/:studentId/history`).
+- **CSV Export:** Download attendance records for closed sessions as CSV (`GET /api/attendance/export/:courseId`).
+
+### Student Console (Web & Mobile)
+- **QR Scanning:** Scan classroom QR codes via browser camera (`jsQR` in `app.js`) or native camera (`expo-camera` in `mobile/src/screens/StudentScreen.js`).
+- **Attendance Tracking:** View per-course attendance percentages (`GET /api/attendance/student/:studentId/course/:courseId`) with a 75% threshold indicator and chronological scan history (`GET /api/attendance/history`).
+- **Profile & Demo Access:** Update profile details (`PUT /api/auth/profile`) and use quick demo login buttons on the login screen (`teacher@attendly.edu` / `arjun@attendly.edu`, password `password123` after seeding).
+
+## Tech Stack
+
+| Layer | Implementation |
 |---|---|
-| Frontend | React.js |
-| Routing | React Router |
-| API client | Axios |
-| QR rendering/scanning | QR/browser camera tooling |
-| Backend | Node.js + Express.js |
-| Database | MongoDB + Mongoose |
-| Realtime | Socket.IO |
-| Authentication | JWT |
-| Password hashing | bcrypt.js |
-| Demo backend hosting | Render/Railway |
+| Backend API | Node.js (ESM), Express 4, Mongoose 8, Socket.IO 4 |
+| Auth & Security | JWT (`7d` expiry), `bcryptjs` (12 rounds), `helmet`, `cors`, `compression`, `express-rate-limit` |
+| Database | MongoDB (User, Course, Session, Attendance schemas) |
+| Web Client | Static HTML/CSS/JS (`index.html`, `styles.css`, `app.js`), Lucide Icons, `socket.io-client`, `jsQR` |
+| Mobile App | Expo SDK 51, React Native 0.74, `expo-camera`, `react-native-qrcode-svg`, `axios`, `socket.io-client`, `AsyncStorage` |
 
-This stack follows the supplied PRD/Technical Design. fileciteturn0file0L116-L130
-
-## Documentation
-
-- [`plan.md`](plan.md) — complete implementation roadmap.
-- [`prd.md`](prd.md) — product requirements.
-- [`system-architecture.md`](system-architecture.md) — architecture and data flow.
-- [`database.md`](database.md) — MongoDB schema and integrity rules.
-- [`api.md`](api.md) — REST API specification.
-- [`security.md`](security.md) — authentication, authorization, and QR security.
-- [`testing.md`](testing.md) — test strategy and test cases.
-- [`deployment.md`](deployment.md) — production/demo deployment.
-- [`implementation.md`](implementation.md) — backend/frontend implementation details.
-
-## Main Roles
-
-### Teacher
-
-- Create course.
-- Start/stop attendance session.
-- Display rotating QR.
-- Monitor live attendance.
-- Export attendance.
-
-### Student
-
-- Log in.
-- Scan classroom QR.
-- View attendance history.
-- View course attendance percentage.
-
-## Main Data Model
+## Project Structure
 
 ```text
-User
- ├── Teacher → Course
- └── Student → Attendance
-
-Course
- └── Session
-
-Session
- └── Attendance
+.
+├── index.html                  # Web UI entry point (served by Express)
+├── styles.css                  # Web UI styles
+├── app.js                      # Web client logic, Socket.IO & jsQR scanner
+├── package.json                # Root workspace scripts (build, start, dev, seed, mobile)
+├── server/
+│   ├── .env.example            # Environment variable template
+│   ├── package.json            # Backend dependencies & scripts
+│   └── src/
+│       ├── server.js           # Express app, static hosting, rate limits & Socket.IO
+│       ├── seed.js             # Demo data seeder (teacher, 8 students, 4 courses, sessions)
+│       ├── config/db.js        # MongoDB connection helper
+│       ├── middleware/auth.js  # JWT verification & role guard
+│       ├── models/             # Mongoose models: User, Course, Session, Attendance
+│       └── routes/             # auth, course, session, and attendance routes
+├── mobile/
+│   ├── App.js                  # Expo root component & persisted session restore
+│   ├── app.json                # Expo config (com.attendly.app, camera permissions)
+│   ├── package.json            # Mobile dependencies & scripts
+│   ├── android/                # Native Android Gradle project
+│   └── src/
+│       ├── api.js              # Axios client + AsyncStorage server URL configuration
+│       ├── theme.js            # Shared colors and formatting helpers
+│       └── screens/            # LoginScreen, TeacherScreen, StudentScreen
+└── docs/                       # Architecture, PRD, API, database, security & planning docs
 ```
 
-## Main API
+## Setup & Running Locally
 
-```text
-POST /api/auth/register
-POST /api/auth/login
+### Prerequisites
+- Node.js (v20+ recommended for `--watch` and `--env-file` flags used in scripts)
+- MongoDB instance (Atlas or local)
 
-POST /api/courses
-GET  /api/courses/:id
+### 1. Configure Environment Variables
 
-POST /api/sessions/start
-POST /api/sessions/:id/stop
+Create `server/.env` from `server/.env.example`:
 
-POST /api/attendance/mark
-GET  /api/attendance/session/:id
-GET  /api/attendance/student/:id/course/:courseId
-GET  /api/attendance/export/:courseId
+```bash
+cp server/.env.example server/.env
 ```
 
-## v1 Scope
+Environment variables used by `server/`:
 
-The supplied PRD lists native mobile apps, biometric verification, and multi-institution support as outside v1. Geofencing, notifications, admin analytics, and a native app are future enhancements. fileciteturn0file0L67-L72 fileciteturn0file0L241-L245
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `MONGODB_URI` | Yes | — | MongoDB connection string |
+| `JWT_SECRET` | Yes | — | Signing secret for JWTs (must be **at least 32 characters**) |
+| `PORT` | No | `4000` | HTTP + Socket.IO server port |
+| `QR_TTL_SECONDS` | No | `8` | QR token rotation interval in seconds |
+| `SESSION_AUTO_END_MINUTES` | No | `15` | Automatic session timeout in minutes |
+| `CORS_ORIGIN` | No | `*` in dev | Comma-separated allowed origins when `NODE_ENV=production` |
+| `NODE_ENV` | No | `development` | `development` or `production` |
 
-## Key Performance Targets
+### 2. Install Dependencies & Seed Demo Data
 
-- QR validation average: under 300 ms.
-- At least 200 concurrent students in a session window.
-- Scan-to-mark flow: 3 taps or fewer.
-- Attendance for about 60 students: under 2 minutes.
-- Class-hour uptime target: 99%+.
+```bash
+npm --prefix server install
+npm run seed
+```
 
-These are project targets defined by the source document. fileciteturn0file0L73-L76 fileciteturn0file0L97-L104
+Seeding creates:
+- **Teacher:** `teacher@attendly.edu` / `password123`
+- **Students:** `arjun@attendly.edu` (plus 7 additional student accounts) / `password123`
+- **Courses:** `CS301`, `CS302`, `CS303`, `CS401` with 4 historical sessions each
 
-## Important Security Note
+### 3. Run the Backend + Web Client
 
-Rotating QR tokens reduce the usefulness of screenshots but do not by themselves mathematically prove physical presence. The original design lists geofencing/campus Wi-Fi verification as a future enhancement.
+```bash
+# Development mode (file watching)
+npm run dev
 
-## Development
+# Production mode
+npm start
+```
 
-See `plan.md` for the recommended build order and acceptance criteria.
+Open `http://localhost:4000` in your browser.
+
+To run syntax checks on key server files:
+
+```bash
+npm --prefix server run check
+```
+
+### 4. Run the Mobile App (`mobile/`)
+
+```bash
+npm --prefix mobile install
+npm run mobile
+```
+
+Additional Expo scripts inside `mobile/`:
+- `npm --prefix mobile run android`
+- `npm --prefix mobile run ios`
+
+By default, `mobile/src/api.js` connects to `https://attendly-app-gg6q.onrender.com`. To point the mobile app at your local server, tap the **Server: ...** footer on the login screen and enter your machine's LAN or emulator URL (for example `http://10.0.2.2:4000` on Android emulator).
+
+## API Endpoints
+
+| Method | Endpoint | Auth / Role | Description |
+|---|---|---|---|
+| `GET` | `/health` | Public | Service health check |
+| `POST` | `/api/auth/register` | Public | Register a `student` or `teacher` |
+| `POST` | `/api/auth/login` | Public | Authenticate and receive JWT |
+| `GET` | `/api/auth/me` | Authenticated | Get current user profile |
+| `PUT` | `/api/auth/profile` | Authenticated | Update name, email, or student roll number |
+| `GET` | `/api/auth/students` | Teacher | List students with aggregate attendance stats |
+| `POST` | `/api/courses` | Teacher | Create a course |
+| `GET` | `/api/courses` | Authenticated | List taught (`teacher`) or enrolled (`student`) courses |
+| `GET` | `/api/courses/:id` | Authenticated | Get course details and enrolled students |
+| `POST` | `/api/sessions/start` | Teacher | Start an attendance session with rotating QR token |
+| `POST` | `/api/sessions/:id/stop` | Teacher | Stop an active session |
+| `GET` | `/api/sessions/:id/token` | Authenticated | Fetch current session token and expiry |
+| `POST` | `/api/attendance/mark` | Student | Submit scanned `{ sessionId, token }` |
+| `GET` | `/api/attendance/session/:id` | Teacher | Get attendance roster for a session |
+| `GET` | `/api/attendance/student/:studentId/course/:courseId` | Student (self) | Get attendance stats for a course |
+| `GET` | `/api/attendance/student/:studentId/history` | Teacher | Get a student's course stats and scan history |
+| `GET` | `/api/attendance/history` | Student | Get own attendance history |
+| `GET` | `/api/attendance/export/:courseId` | Teacher | Export closed-session attendance as CSV |
+
+## Notes & Known Limitations
+
+- **Physical Presence:** Rotating QR tokens limit screenshot reuse across intervals, but no geofencing, Bluetooth, or campus Wi-Fi verification is implemented.
+- **Database Fallback:** `server/src/config/db.js` includes a fallback to `mongodb-memory-server` if `MONGODB_URI` is unset/placeholder or `USE_MEMORY_DB=true`, though `mongodb-memory-server` is not declared in `server/package.json`. Provide a real `MONGODB_URI` unless you install it separately.
+- **Keep-Alive Ping in `server.js`:** The optional self-ping timer triggered when `RENDER_EXTERNAL_URL` or `SELF_PING_URL` is set calls `require('node:https')` inside an ES module, which will fail if triggered.
+- **Web QR Image Generation:** The web teacher screen (`app.js`) renders QR codes via `api.qrserver.com` and loads `lucide`, `socket.io-client`, and `jsQR` from `unpkg.com`, requiring internet access in the browser.
+- **Tests & Docs:** No automated test suite is currently implemented in the repository (`server/package.json` only includes a `node --check` syntax script). Planning files in [`docs/`](docs/docs-index.md) reflect earlier PRD specifications (such as React/React Router) rather than the implemented vanilla JS web client and Expo mobile app.
